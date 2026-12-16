@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Karachi Ambulance Route Simulator</title>
+  <!-- Optional Google Fonts for crisp typography; falls back cleanly offline -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Top application bar -->
+  <header class="app-header">
+    <div class="header-title">
+      <h1>Karachi Ambulance Route Simulator</h1>
+      <p>Compare BFS, DFS, UCS, Greedy Best-First, and A* step by step on 12 Karachi places and 17 roads.</p>
+    </div>
+    <!-- Quick-case buttons (Milestone 4) -->
+    <div id="quickCasesMount" class="quick-cases" aria-label="Quick Test Cases">
+      <button id="case1Btn" type="button" class="btn btn-case">Case 1: Civil Hospital &rarr; Sohrab Goth</button>
+      <button id="case2Btn" type="button" class="btn btn-case">Case 2: JPMC &rarr; Malir Halt</button>
+    </div>
+  </header>
+
+  <!-- Main simulator layout: SVG map on the left, controls & inspection panels on the right -->
+  <main class="app-layout">
+    <section class="card map-card" aria-label="Karachi Road Network Map">
+      <div class="card-header">
+        <h2>Karachi Road Network</h2>
+        <span class="badge-note">12 places &middot; 17 two-way roads (km)</span>
+      </div>
+
+      <!-- JavaScript creates the SVG map inside this container -->
+      <div id="mapContainer" class="map-container"></div>
+
+      <!-- Legend showing distinct shapes by place role and search states by colour -->
+      <div class="map-legend" aria-label="Map Legend">
+        <div class="legend-group">
+          <span class="legend-heading">Place shapes:</span>
+          <span class="legend-item">
+            <svg class="legend-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="4" fill="#ffffff" stroke="#334155" stroke-width="2" />
+              <path d="M12 7v10M7 12h10" stroke="#dc2626" stroke-width="2.2" stroke-linecap="round" />
+            </svg>
+            Hospital (Start)
+          </span>
+          <span class="legend-item">
+            <svg class="legend-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="8.5" fill="#ffffff" stroke="#334155" stroke-width="2" />
+            </svg>
+            Junction
+          </span>
+          <span class="legend-item">
+            <svg class="legend-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <polygon points="12,2 22,12 12,22 2,12" fill="#ffffff" stroke="#334155" stroke-width="2" />
+              <path d="M12 7.5v5.5" stroke="#b45309" stroke-width="2.2" stroke-linecap="round" />
+              <circle cx="12" cy="16" r="1.3" fill="#b45309" />
+            </svg>
+            Accident Site (Goal)
+          </span>
+        </div>
+
+        <div class="legend-group">
+          <span class="legend-heading">Search state:</span>
+          <span class="legend-item"><span class="swatch swatch-unvisited"></span>Unvisited</span>
+          <span class="legend-item"><span class="swatch swatch-frontier"></span>In Frontier</span>
+          <span class="legend-item"><span class="swatch swatch-explored"></span>Explored</span>
+          <span class="legend-item"><span class="swatch swatch-current"></span>Current Node</span>
+          <span class="legend-item"><span class="swatch swatch-route"></span>Final Route</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Controls and live inspection panels (Milestone 3) -->
+    <aside id="sidePanelsMount" class="side-panels" aria-label="Simulator Controls and State">
+      <!-- 1. Controls Card -->
+      <section class="card controls-card">
+        <!-- Live status indicator for keyboard and screen-reader users -->
+        <div class="card-header">
+          <h2>Simulation Controls</h2>
+          <span id="statusBadge" class="status-badge status-ready" aria-live="polite">Ready</span>
+        </div>
+
+        <div class="controls-grid">
+          <label class="field">
+            <span>From (Hospital)</span>
+            <select id="startSelect" aria-label="From Hospital"></select>
+          </label>
+
+          <label class="field">
+            <span>To (Accident Site)</span>
+            <select id="goalSelect" aria-label="To Accident Site"></select>
+          </label>
+
+          <label class="field field-full">
+            <span>Algorithm</span>
+            <select id="algorithmSelect" aria-label="Search Algorithm">
+              <option value="BFS">BFS (Breadth-First Search)</option>
+              <option value="DFS">DFS (Depth-First Search)</option>
+              <option value="UCS">UCS (Uniform Cost Search)</option>
+              <option value="Greedy">Greedy Best-First Search</option>
+              <option value="A*" selected>A* (A-Star Search)</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="button-row">
+          <button id="stepBtn" type="button" class="btn btn-primary">Step</button>
+          <button id="runBtn" type="button" class="btn btn-success">Run</button>
+          <button id="pauseBtn" type="button" class="btn btn-secondary" disabled>Pause</button>
+          <button id="resetBtn" type="button" class="btn btn-outline">Reset</button>
+        </div>
+
+        <div class="speed-row">
+          <label for="speedSlider">Auto-run speed</label>
+          <input id="speedSlider" type="range" min="150" max="1500" step="50" value="650" />
+          <span id="speedValue" class="mono-value">650 ms</span>
+        </div>
+      </section>
+
+      <!-- 2. Live Metrics Card -->
+      <section class="card metrics-card" aria-label="Search Metrics">
+        <div class="metrics-grid">
+          <div class="metric-box">
+            <span class="metric-label">Cost so far</span>
+            <strong id="metricCost" class="metric-value">0.0 km</strong>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">Nodes expanded</span>
+            <strong id="metricExpanded" class="metric-value">0</strong>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">Frontier size</span>
+            <strong id="metricFrontier" class="metric-value">1</strong>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Final Result Card -->
+      <section id="resultCard" class="card result-card" aria-label="Final Result">
+        <div class="card-header">
+          <h2>Final Result</h2>
+          <span id="verdictBadge" class="verdict-badge verdict-pending">In progress</span>
+        </div>
+        <div id="resultBody" class="result-body" aria-live="polite">
+          Click <strong>Step</strong> or <strong>Run</strong> to start searching from Civil Hospital (A) to Sohrab Goth (J).
+        </div>
+      </section>
+
+      <!-- 4. Frontier Table Card -->
+      <section class="card frontier-card" aria-label="Frontier Table">
+        <div class="card-header">
+          <h2>Frontier</h2>
+          <span class="badge-note">Highlighted row expands next</span>
+        </div>
+        <!-- tabindex allows keyboard scrolling when the frontier grows tall or wide -->
+        <div class="table-wrap" tabindex="0" aria-label="Frontier table container">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Node</th>
+                <th>Parent</th>
+                <th class="num">g</th>
+                <th class="num">h</th>
+                <th class="num">f</th>
+              </tr>
+            </thead>
+            <tbody id="frontierTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 5. Explored Nodes Card -->
+      <section class="card explored-card" aria-label="Explored Nodes">
+        <div class="card-header">
+          <h2>Explored List</h2>
+          <span id="exploredCountNote" class="badge-note">0 expanded</span>
+        </div>
+        <div id="exploredList" class="explored-list"></div>
+      </section>
+
+      <!-- 6. Step-by-Step Log Card -->
+      <section class="card log-card" aria-label="Step-by-Step Search Log">
+        <div class="card-header">
+          <h2>Step-by-Step Log</h2>
+        </div>
+        <ol id="stepLog" class="step-log" tabindex="0" aria-label="Search step log"></ol>
+      </section>
+    </aside>
+
+    <!-- Compare All 5 Algorithms Panel (Milestone 4) -->
+    <section class="card compare-card" aria-label="Compare All 5 Algorithms">
+      <div class="card-header compare-header">
+        <div>
+          <h2>Compare All 5 Algorithms</h2>
+          <p id="compareTripSubtitle" class="compare-subtitle">
+            Run BFS, DFS, UCS, Greedy Best-First Search, and A* on the selected trip.
+          </p>
+        </div>
+        <button id="compareAllBtn" type="button" class="btn btn-primary">Compare all 5</button>
+      </div>
+
+      <div class="table-wrap compare-table-wrap" tabindex="0" aria-label="Algorithm comparison table">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Algorithm</th>
+              <th>Route</th>
+              <th class="num">Total Cost (km)</th>
+              <th class="num">Nodes Expanded</th>
+              <th>Shortest?</th>
+            </tr>
+          </thead>
+          <tbody id="compareTableBody">
+            <tr>
+              <td colspan="5" class="empty-row">Click <strong>Compare all 5</strong> to compare every algorithm on the selected trip.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p class="compare-note">
+        <strong>Note:</strong> DFS ignores road distance, so it may sometimes find a shortest route by luck due to the order roads are listed (for example, in Case 2: JPMC &rarr; Malir Halt), not because it optimizes cost.
+      </p>
+    </section>
+  </main>
+
+  <script src="script.js"></script>
+</body>
+</html>
